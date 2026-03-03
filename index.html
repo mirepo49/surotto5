@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coral Slot | hirotayuki</title>
+    <style>
+        :root {
+            --ocean-dark: #004466;
+            --coral-main: #ff7f50;
+            --gold: #ffd700;
+        }
+
+        body {
+            background: var(--ocean-dark);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            transition: background 1s;
+        }
+
+        body.fever-mode {
+            background: linear-gradient(180deg, #b31217 0%, #3d0000 100%);
+        }
+
+        .game-panel {
+            position: relative;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 40px;
+            border: 8px solid var(--coral-main);
+            text-align: center;
+            z-index: 10;
+            backdrop-filter: blur(5px);
+        }
+
+        .status-badge {
+            background: #fff;
+            color: #333;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+
+        .coin-display {
+            color: var(--gold);
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .reels {
+            display: flex;
+            gap: 10px;
+            background: #000;
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .reel {
+            width: 90px;
+            height: 120px;
+            background: white;
+            border-radius: 8px;
+            font-size: 4rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .reel.spinning {
+            animation: shake 0.1s infinite;
+        }
+
+        .reel.reach {
+            border: 4px solid var(--gold);
+            background: #fff9e6;
+        }
+
+        @keyframes shake {
+            0% { transform: translateY(-2px); }
+            100% { transform: translateY(2px); }
+        }
+
+        #cut-in {
+            position: absolute;
+            top: 50%;
+            left: -100%;
+            width: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.9), transparent);
+            color: #000;
+            text-shadow: 1px 1px 0 #fff;
+            font-weight: bold;
+            font-size: 2.5rem;
+            padding: 20px 0;
+            transform: translateY(-50%);
+            white-space: nowrap;
+            z-index: 100;
+            display: none;
+            text-align: center;
+        }
+
+        .animate-cutin {
+            display: block !important;
+            animation: slidePause 2.5s ease-in-out forwards;
+        }
+
+        @keyframes slidePause {
+            0% { left: -100%; }
+            20% { left: 0%; }
+            80% { left: 0%; }
+            100% { left: 100%; }
+        }
+
+        .controls { margin-top: 25px; }
+        button {
+            background: var(--coral-main);
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #d45d35;
+            transition: all 0.2s;
+        }
+
+        button:active { transform: translateY(3px); box-shadow: none; }
+        button:disabled { background: #555; cursor: not-allowed; box-shadow: none; }
+
+        .bubble {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        #reset-btn {
+            margin-top: 15px;
+            padding: 5px 15px;
+            font-size: 0.9rem;
+            background: #666;
+            display: none; /* 通常は隠しておく */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="cut-in">🌊✨ 激アツ！サンゴ群 ✨🌊</div>
+
+    <div class="game-panel">
+        <div id="mode-text" class="status-badge">通常モード</div>
+        <div class="coin-display">所持コイン: <span id="coin-count">100</span></div>
+        
+        <div class="reels">
+            <div id="r1" class="reel">🐚</div>
+            <div id="r2" class="reel">🐚</div>
+            <div id="r3" class="reel">🐚</div>
+        </div>
+
+        <div class="controls">
+            <button id="spin-btn">SPIN (10枚消費)</button>
+            <br>
+            <button id="reset-btn">コインを100枚にリセット</button>
+        </div>
+        <h2 id="msg" style="color: white; min-height: 1.2em;">PUSH START!</h2>
+    </div>
+
+    <script>
+        // --- 初期設定 ---
+        const symbols = ['🪸', '🐠', '🐚', '🐙', '🐢', '💎'];
+        const payouts = { '🪸': 20, '🐠': 30, '🐚': 20, '🐙': 40, '🐢': 60, '💎': 200 };
+        const BET_COST = 10;
+        
+        let coins = 100; // ここで最初に100枚所持させています
+        let isFever = false;
+
+        const btn = document.getElementById('spin-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const msg = document.getElementById('msg');
+        const coinDisplay = document.getElementById('coin-count');
+        const rElements = [document.getElementById('r1'), document.getElementById('r2'), document.getElementById('r3')];
+
+        // 背景の泡アニメーション
+        setInterval(() => {
+            const b = document.createElement('div');
+            b.className = 'bubble';
+            const size = Math.random() * 20 + 5 + 'px';
+            b.style.width = size; b.style.height = size;
+            b.style.left = Math.random() * 100 + 'vw';
+            b.style.bottom = '-20px';
+            document.body.appendChild(b);
+            const anim = b.animate([{bottom: '-20px', opacity: 1}, {bottom: '110vh', opacity: 0}], {duration: 3000 + Math.random() * 2000});
+            anim.onfinish = () => b.remove();
+        }, 300);
+
+        // スピンボタンの処理
+        btn.onclick = async () => {
+            if (coins < BET_COST) {
+                msg.textContent = "コインが足りません！";
+                resetBtn.style.display = "inline-block"; // コインが切れたらリセットボタンを表示
+                return;
+            }
+
+            btn.disabled = true;
+            resetBtn.style.display = "none";
+            coins -= BET_COST;
+            coinDisplay.textContent = coins;
+            msg.textContent = "スピン中...";
+            
+            // 演出：激アツカットイン (25%の確率)
+            const isAtsu = Math.random() < 0.25; 
+            if (isAtsu) {
+                document.getElementById('cut-in').classList.add('animate-cutin');
+                await new Promise(r => setTimeout(r, 2600)); 
+                document.getElementById('cut-in').classList.remove('animate-cutin');
+            }
+
+            // 当たりフラグの抽選
+            const winRate = isFever ? 0.45 : 0.08; 
+            const isWin = Math.random() < winRate;
+            const winSymbol = symbols[Math.floor(Math.random() * symbols.length)];
+
+            // リール回転演出
+            for (let i = 0; i < 3; i++) {
+                rElements[i].classList.add('spinning');
+                let duration = 800 + (i * 600);
+                
+                // リーチ演出
+                if (i === 2 && rElements[0].textContent === rElements[1].textContent) {
+                    rElements[2].classList.add('reach');
+                    msg.textContent = "リーチ！";
+                    duration = 2000; 
+                }
+
+                const startTime = Date.now();
+                while (Date.now() - startTime < duration) {
+                    rElements[i].textContent = symbols[Math.floor(Math.random() * symbols.length)];
+                    await new Promise(r => setTimeout(r, 70));
+                }
+                
+                rElements[i].classList.remove('spinning');
+
+                // シンボルの確定
+                if (isWin) {
+                    rElements[i].textContent = winSymbol;
+                } else if (i === 2 && rElements[0].textContent === rElements[1].textContent) {
+                    let s; 
+                    do { s = symbols[Math.floor(Math.random() * symbols.length)]; } while(s === rElements[0].textContent);
+                    rElements[2].textContent = s;
+                }
+            }
+
+            // 結果判定
+            const final = rElements.map(e => e.textContent);
+            rElements[2].classList.remove('reach');
+
+            if (final[0] === final[1] && final[1] === final[2]) {
+                const wonAmount = payouts[final[0]];
+                coins += wonAmount;
+                coinDisplay.textContent = coins;
+
+                if (final[0] === '💎') {
+                    isFever = true;
+                    document.body.classList.add('fever-mode');
+                    document.getElementById('mode-text').textContent = "🔥 確変モード！！";
+                    msg.textContent = `💎 JACKPOT (+${wonAmount}) 💎`;
+                } else {
+                    isFever = false;
+                    document.body.classList.remove('fever-mode');
+                    document.getElementById('mode-text').textContent = "通常モード";
+                    msg.textContent = `当たり！ (+${wonAmount})`;
+                }
+            } else {
+                msg.textContent = "ざんねん...";
+                if (coins < BET_COST) {
+                    resetBtn.style.display = "inline-block";
+                }
+            }
+            
+            btn.disabled = false;
+        };
+
+        // リセットボタンの処理
+        resetBtn.onclick = () => {
+            coins = 100;
+            coinDisplay.textContent = coins;
+            msg.textContent = "コインを補充しました！";
+            resetBtn.style.display = "none";
+        };
+    </script>
+</body>
+</html>
